@@ -48,11 +48,15 @@ const optionalTemperatureSchema = z
 
 export const mathModeSchema = z.enum(['default', 'analytical']);
 
+const optionalModeSchema = z
+  .union([mathModeSchema, z.null()])
+  .optional();
+
 export const updateMathConfigSchema = z
   .object({
     baseUrl: optionalUrlSchema,
     model: optionalModelSchema,
-    mode: mathModeSchema.optional(),
+    mode: optionalModeSchema,
     temperature: optionalTemperatureSchema,
     apiKey: optionalApiKeySchema,
   })

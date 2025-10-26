@@ -78,6 +78,21 @@ export function SidebarUserNav({ user }: { user: User }) {
             >
               {`Toggle ${resolvedTheme === 'light' ? 'dark' : 'light'} mode`}
             </DropdownMenuItem>
+            {!isGuest && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  data-testid="user-nav-item-llm-settings"
+                  className="cursor-pointer"
+                  onSelect={(event) => {
+                    event.preventDefault();
+                    router.push('/settings/llm');
+                  }}
+                >
+                  LLM Settings
+                </DropdownMenuItem>
+              </>
+            )}
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild data-testid="user-nav-item-auth">
               <button
