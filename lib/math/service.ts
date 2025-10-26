@@ -50,12 +50,44 @@ function sanitizeTemperature(value: number | null | undefined) {
   return value;
 }
 
+function sanitizeMaxTokens(value: number | null | undefined) {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+
+  if (Number.isNaN(value) || !Number.isFinite(value)) {
+    return null;
+  }
+
+  if (!Number.isInteger(value) || value <= 0) {
+    return null;
+  }
+
+  return value;
+}
+
+function sanitizeSeed(value: number | null | undefined) {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+
+  if (Number.isNaN(value) || !Number.isFinite(value)) {
+    return null;
+  }
+
+  if (!Number.isInteger(value)) {
+    return null;
+  }
+
+  return value;
+}
+
 function buildEmptyPreview(): MathConfigPreview {
   return {
     baseUrl: null,
     model: null,
     mode: null,
     temperature: null,
+    maxTokens: null,
+    seed: null,
     hasKey: false,
     keyPreview: null,
   };
@@ -88,6 +120,8 @@ function getUserSnapshot(userId: string) {
     model: stored.model ?? null,
     mode: stored.mode ?? null,
     temperature: stored.temperature ?? null,
+    maxTokens: stored.maxTokens ?? null,
+    seed: stored.seed ?? null,
     hasKey: Boolean(stored.encryptedKey),
     keyPreview:
       stored.keyPreview ?? (apiKey ? maskSecret(apiKey) : null),
@@ -98,6 +132,8 @@ function getUserSnapshot(userId: string) {
     model: stored.model ?? null,
     mode: stored.mode ?? null,
     temperature: stored.temperature ?? null,
+    maxTokens: stored.maxTokens ?? null,
+    seed: stored.seed ?? null,
     apiKey,
   };
 
@@ -110,6 +146,8 @@ function toPublic(resolved: ResolvedMathConfig): ResolvedMathConfigPublic {
     model: resolved.model,
     mode: resolved.mode,
     temperature: resolved.temperature,
+    maxTokens: resolved.maxTokens,
+    seed: resolved.seed,
     hasKey: Boolean(resolved.apiKey),
     keySource: resolved.keySource,
     sources: resolved.sources,
@@ -130,6 +168,8 @@ function hasStoredValues(config: StoredMathConfig) {
     hasString(config.model) ||
     hasString(config.mode ?? null) ||
     hasNumber(config.temperature) ||
+    hasNumber(config.maxTokens) ||
+    hasNumber(config.seed) ||
     Boolean(config.encryptedKey)
   );
 }
@@ -174,6 +214,16 @@ export function updateMathConfig(
   const temperature = sanitizeTemperature(updates.temperature);
   if (temperature !== undefined) {
     stringUpdates.temperature = temperature;
+  }
+
+  const maxTokens = sanitizeMaxTokens(updates.maxTokens);
+  if (maxTokens !== undefined) {
+    stringUpdates.maxTokens = maxTokens;
+  }
+
+  const seedValue = sanitizeSeed(updates.seed);
+  if (seedValue !== undefined) {
+    stringUpdates.seed = seedValue;
   }
 
   if (updates.apiKey !== undefined) {

@@ -1,36 +1,10 @@
 import { auth } from '@/app/(auth)/auth';
 import { ChatSDKError } from '@/lib/errors';
-import { trackMathRateLimit } from '@/lib/math/rate-limit';
-import { resolveMathAgentConfig } from '@/lib/math/service';
+import { executeMathAgent } from '@/lib/math/agent';
 import { ZodError } from 'zod';
 import { mathAgentRequestSchema, type MathAgentRequest } from './schema';
 
-function toPublicConfig(resolved: ReturnType<typeof resolveMathAgentConfig>) {
-  return {
-    baseUrl: resolved.baseUrl,
-    model: resolved.model,
-    mode: resolved.mode,
-    temperature: resolved.temperature,
-    hasKey: Boolean(resolved.apiKey),
-    keySource: resolved.keySource,
-    sources: resolved.sources,
-  };
-}
-
-function evaluatePrompt(prompt: string) {
-  if (!/^[0-9+\-*/().\s]+$/.test(prompt)) {
-    return null;
-  }
-
-  try {
-    // eslint-disable-next-line no-new-func
-    const evaluate = Function(`return (${prompt})`);
-    const result = evaluate();
-    return typeof result === 'number' && Number.isFinite(result) ? result : null;
-  } catch (error) {
-    return null;
-  }
-}
+const RATE_LIMIT_WINDOW_MS = 60_000;
 
 export async function POST(request: Request) {
   const session = await auth();
@@ -53,28 +27,46 @@ export async function POST(request: Request) {
     return new ChatSDKError('bad_request:math').toResponse();
   }
 
-  const rateLimit = trackMathRateLimit(session.user.id);
+  try {
+    const result = await executeMathAgent({
+      userId: session.user.id,
+      prompt: payload.prompt,
+      overrides: payload.overrides,
+    });
 
-  if (!rateLimit.allowed) {
-    return new ChatSDKError('rate_limit:math').toResponse();
+    console.info({
+      surface: 'math',
+      event: 'math_agent.executed',
+      metadata: result.telemetry,
+    });
+
+    return Response.json(
+      {
+        ok: true,
+        result: {
+          prompt: payload.prompt,
+          answer: result.answer,
+        },
+        config: result.config,
+        rateLimit: {
+          remaining: result.rateLimit.remaining,
+          windowMs: RATE_LIMIT_WINDOW_MS,
+        },
+      },
+      { status: 200 },
+    );
+  } catch (error) {
+    if (error instanceof ChatSDKError) {
+      return error.toResponse();
+    }
+
+    console.error({
+      surface: 'math',
+      event: 'math_agent.error',
+      message: 'Failed to execute math agent request',
+      cause: error instanceof Error ? error.message : undefined,
+    });
+
+    return new ChatSDKError('bad_request:math').toResponse();
   }
-
-  const resolved = resolveMathAgentConfig(session.user.id, payload.overrides);
-  const publicConfig = toPublicConfig(resolved);
-
-  return Response.json(
-    {
-      ok: true,
-      result: {
-        prompt: payload.prompt,
-        answer: evaluatePrompt(payload.prompt),
-      },
-      config: publicConfig,
-      rateLimit: {
-        remaining: rateLimit.remaining,
-        windowMs: 60_000,
-      },
-    },
-    { status: 200 },
-  );
 }

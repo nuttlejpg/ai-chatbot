@@ -3,6 +3,8 @@ import {
   DEFAULT_MODE,
   DEFAULT_MODEL,
   DEFAULT_TEMPERATURE,
+  DEFAULT_MAX_TOKENS,
+  DEFAULT_SEED,
 } from './environment';
 import type {
   MathConfigInput,
@@ -111,6 +113,20 @@ export function resolveMathConfig({
     modeResolution.value,
   );
 
+  const maxTokensResolution = resolveValue<number | null>(
+    DEFAULT_MAX_TOKENS,
+    env.maxTokens ?? null,
+    user.maxTokens ?? null,
+    overrides.maxTokens ?? null,
+  );
+
+  const seedResolution = resolveValue<number | null>(
+    DEFAULT_SEED,
+    env.seed ?? null,
+    user.seed ?? null,
+    overrides.seed ?? null,
+  );
+
   const keyResolution = resolveValue<string | null>(
     null,
     env.apiKey ?? null,
@@ -131,6 +147,8 @@ export function resolveMathConfig({
     model: modelResolution.value,
     mode: modeResolution.value,
     temperature: temperatureResolution.value,
+    maxTokens: maxTokensResolution.value,
+    seed: seedResolution.value,
     apiKey,
     keySource,
     sources: {
@@ -138,6 +156,8 @@ export function resolveMathConfig({
       model: modelResolution.source,
       mode: modeResolution.source,
       temperature: temperatureResolution.source,
+      maxTokens: maxTokensResolution.source,
+      seed: seedResolution.source,
     },
   };
 }
