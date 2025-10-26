@@ -104,7 +104,9 @@ function getUserSnapshot(userId: string) {
   return { config, preview, stored };
 }
 
-function toPublic(resolved: ResolvedMathConfig): ResolvedMathConfigPublic {
+export function toPublicMathConfig(
+  resolved: ResolvedMathConfig,
+): ResolvedMathConfigPublic {
   return {
     baseUrl: resolved.baseUrl,
     model: resolved.model,
@@ -146,7 +148,7 @@ export function getMathConfigState(userId: string): MathConfigResponse {
   return {
     environment: environment.preview,
     user: user.preview,
-    resolved: toPublic(resolved),
+    resolved: toPublicMathConfig(resolved),
   };
 }
 
@@ -211,7 +213,7 @@ export function testMathConfig(
     overrides,
   });
 
-  return { resolved: toPublic(resolved) };
+  return { resolved: toPublicMathConfig(resolved) };
 }
 
 export function resolveMathAgentConfig(

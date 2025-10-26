@@ -96,6 +96,8 @@ export function getMessageByErrorCode(errorCode: ErrorCode): string {
       return 'You need to sign in to manage math configuration settings.';
     case 'unauthorized:math':
       return 'You need to sign in before using the math agent.';
+    case 'forbidden:math':
+      return 'Math sessions are currently disabled for your account.';
     case 'forbidden:auth':
       return 'Your account does not have access to this feature.';
 
@@ -105,6 +107,8 @@ export function getMessageByErrorCode(errorCode: ErrorCode): string {
       return 'You have exceeded the maximum number of math queries allowed per minute. Please try again shortly.';
     case 'not_found:chat':
       return 'The requested chat was not found. Please check the chat ID and try again.';
+    case 'not_found:math':
+      return 'The requested math session could not be found.';
     case 'forbidden:chat':
       return 'This chat belongs to another user. Please check the chat ID and try again.';
     case 'unauthorized:chat':
