@@ -1,10 +1,27 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { decryptSecret, encryptSecret, maskSecret } from '@/lib/math/encryption';
 import { resolveMathConfig } from '@/lib/math/resolver';
+import { resolveLlmConfig, maskForLogging } from '@/lib/llm/resolver';
+import {
+  clearAllStoredMathConfig,
+  getStoredMathConfig,
+  upsertStoredMathConfig,
+} from '@/lib/math/store';
 import type { MathConfigInput } from '@/lib/math/types';
 
 beforeEach(() => {
   process.env.MATH_SECRET_KEY = 'vitest-secret-key';
+  delete process.env.OPENAI_API_KEY;
+  delete process.env.OPENAI_BASE_URL;
+  delete process.env.OPENAI_MODEL;
+  delete process.env.OPENAI_MODE;
+  delete process.env.OPENAI_TEMPERATURE;
+  delete process.env.OPENAI_MAX_TOKENS;
+  delete process.env.OPENAI_SEED;
+});
+
+afterEach(() => {
+  clearAllStoredMathConfig();
 });
 
 describe('math encryption helpers', () => {
@@ -91,5 +108,78 @@ describe('math config resolver', () => {
 
     expect(resolved.temperature).toEqual(0.5);
     expect(resolved.sources.temperature).toEqual('request');
+  });
+
+  it('resolves maxTokens and seed values with precedence order', () => {
+    const env: MathConfigInput = {
+      baseUrl: 'https://env.math/api',
+      model: 'env-model',
+      maxTokens: 1000,
+      seed: 123,
+    };
+
+    const user: MathConfigInput = {
+      maxTokens: 500,
+    };
+
+    const overrides: MathConfigInput = {
+      seed: 999,
+    };
+
+    const resolved = resolveMathConfig({ env, user, overrides });
+
+    expect(resolved.maxTokens).toEqual(500);
+    expect(resolved.seed).toEqual(999);
+    expect(resolved.sources.maxTokens).toEqual('user');
+    expect(resolved.sources.seed).toEqual('request');
+  });
+});
+
+describe('llm resolver', () => {
+  it('merges overrides with precedence and updates lastUsedAt', () => {
+    process.env.OPENAI_API_KEY = 'sk-env-123';
+    process.env.OPENAI_BASE_URL = 'https://env.math/api';
+    process.env.OPENAI_MODEL = 'env-model';
+    process.env.OPENAI_TEMPERATURE = '0.6';
+
+    const encrypted = encryptSecret('sk-user-987');
+
+    upsertStoredMathConfig('user-123', {
+      baseUrl: 'https://user.math/api',
+      model: 'user-model',
+      encryptedKey: encrypted,
+      keyPreview: maskSecret('sk-user-987'),
+    });
+
+    const resolved = resolveLlmConfig({
+      userId: 'user-123',
+      mode: 'analytical',
+      override: {
+        baseUrl: 'https://request.math/api',
+        model: 'request-model',
+      },
+    });
+
+    expect(resolved.baseUrl).toEqual('https://request.math/api');
+    expect(resolved.model).toEqual('request-model');
+    expect(resolved.temperature).toEqual(0);
+    expect(resolved.keySource).toEqual('user');
+    expect(resolved.apiKey).toEqual('sk-user-987');
+
+    const stored = getStoredMathConfig('user-123');
+    expect(stored?.lastUsedAt instanceof Date).toBe(true);
+
+    const telemetry = maskForLogging(resolved);
+    expect(telemetry.apiKey).toContain('•');
+    expect(telemetry.provider).toBe('openai');
+  });
+
+  it('throws when no usable api key is available', () => {
+    expect(() =>
+      resolveLlmConfig({
+        userId: 'missing-user',
+        mode: 'default',
+      }),
+    ).toThrow(/No OpenAI API key is configured/);
   });
 });

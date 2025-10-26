@@ -9,6 +9,8 @@ export interface MathConfigInput {
   model?: string | null;
   mode?: MathMode | null;
   temperature?: number | null;
+  maxTokens?: number | null;
+  seed?: number | null;
   apiKey?: string | null;
 }
 
@@ -17,9 +19,12 @@ export interface StoredMathConfig {
   model?: string | null;
   mode?: MathMode | null;
   temperature?: number | null;
+  maxTokens?: number | null;
+  seed?: number | null;
   encryptedKey?: string | null;
   keyPreview?: string | null;
   updatedAt: Date;
+  lastUsedAt?: Date | null;
 }
 
 export interface MathConfigPreview {
@@ -27,6 +32,8 @@ export interface MathConfigPreview {
   model: string | null;
   mode: MathMode | null;
   temperature: number | null;
+  maxTokens: number | null;
+  seed: number | null;
   hasKey: boolean;
   keyPreview: string | null;
 }
@@ -36,6 +43,8 @@ export interface ResolvedMathConfig {
   model: string;
   mode: MathMode;
   temperature: number;
+  maxTokens: number | null;
+  seed: number | null;
   apiKey: string | null;
   keySource: ValueSource | 'none';
   sources: {
@@ -43,6 +52,8 @@ export interface ResolvedMathConfig {
     model: ValueSource;
     mode: ValueSource;
     temperature: TemperatureSource;
+    maxTokens: ValueSource;
+    seed: ValueSource;
   };
 }
 
@@ -51,6 +62,8 @@ export interface ResolvedMathConfigPublic {
   model: string;
   mode: MathMode;
   temperature: number;
+  maxTokens: number | null;
+  seed: number | null;
   hasKey: boolean;
   keySource: ValueSource | 'none';
   sources: {
@@ -58,6 +71,8 @@ export interface ResolvedMathConfigPublic {
     model: ValueSource;
     mode: ValueSource;
     temperature: TemperatureSource;
+    maxTokens: ValueSource;
+    seed: ValueSource;
   };
 }
 

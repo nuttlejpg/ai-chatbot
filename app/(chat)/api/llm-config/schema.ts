@@ -46,6 +46,17 @@ const optionalTemperatureSchema = z
   )
   .optional();
 
+const optionalMaxTokensSchema = z
+  .union([z.number().int(), z.null()])
+  .refine((value) => value === null || value > 0, {
+    message: 'maxTokens must be a positive integer',
+  })
+  .optional();
+
+const optionalSeedSchema = z
+  .union([z.number().int(), z.null()])
+  .optional();
+
 export const mathModeSchema = z.enum(['default', 'analytical']);
 
 export const updateMathConfigSchema = z
@@ -54,6 +65,8 @@ export const updateMathConfigSchema = z
     model: optionalModelSchema,
     mode: mathModeSchema.optional(),
     temperature: optionalTemperatureSchema,
+    maxTokens: optionalMaxTokensSchema,
+    seed: optionalSeedSchema,
     apiKey: optionalApiKeySchema,
   })
   .strict();
