@@ -1,4 +1,7 @@
+import { entitlementsByUserType } from '@/lib/ai/entitlements';
 import { expect, test } from '../fixtures';
+
+const regularMathEntitlements = entitlementsByUserType.regular.math;
 
 test.describe.serial('/api/math-agent', () => {
   test('uses stored overrides and analytical defaults when invoking math agent', async ({
@@ -33,10 +36,14 @@ test.describe.serial('/api/math-agent', () => {
     expect(body.config.keySource).toBe('user');
   });
 
-  test('enforces per-minute rate limits for math agent requests', async ({
+  test('enforces per-user and per-session rate limits for math agent requests', async ({
     curieContext,
   }) => {
-    for (let attempt = 0; attempt < 40; attempt += 1) {
+    for (
+      let attempt = 0;
+      attempt < regularMathEntitlements.sessionRequestsPerMinute;
+      attempt += 1
+    ) {
       const response = await curieContext.request.post('/api/math-agent', {
         data: {
           prompt: `1 + ${attempt}`,
@@ -48,7 +55,7 @@ test.describe.serial('/api/math-agent', () => {
 
     const blocked = await curieContext.request.post('/api/math-agent', {
       data: {
-        prompt: '1 + 41',
+        prompt: '1 + 999',
       },
     });
 

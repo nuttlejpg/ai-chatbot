@@ -1,4 +1,5 @@
 import { auth } from '@/app/(auth)/auth';
+import { runMathAgent } from '@/lib/ai/math/provider';
 import { ChatSDKError } from '@/lib/errors';
 import { trackMathRateLimit } from '@/lib/math/rate-limit';
 import { resolveMathAgentConfig } from '@/lib/math/service';
@@ -17,19 +18,37 @@ function toPublicConfig(resolved: ReturnType<typeof resolveMathAgentConfig>) {
   };
 }
 
-function evaluatePrompt(prompt: string) {
-  if (!/^[0-9+\-*/().\s]+$/.test(prompt)) {
+function extractSessionToken(request: Request) {
+  const cookieHeader = request.headers.get('cookie');
+
+  if (!cookieHeader) {
     return null;
   }
 
-  try {
-    // eslint-disable-next-line no-new-func
-    const evaluate = Function(`return (${prompt})`);
-    const result = evaluate();
-    return typeof result === 'number' && Number.isFinite(result) ? result : null;
-  } catch (error) {
-    return null;
+  const segments = cookieHeader.split(';').map((segment) => segment.trim());
+
+  for (const segment of segments) {
+    if (segment.length === 0) continue;
+
+    const [name, ...rest] = segment.split('=');
+
+    if (!name || rest.length === 0) continue;
+
+    if (
+      name === 'next-auth.session-token' ||
+      name === '__Secure-next-auth.session-token'
+    ) {
+      const value = rest.join('=');
+
+      try {
+        return decodeURIComponent(value);
+      } catch (error) {
+        return value;
+      }
+    }
   }
+
+  return null;
 }
 
 export async function POST(request: Request) {
@@ -53,25 +72,55 @@ export async function POST(request: Request) {
     return new ChatSDKError('bad_request:math').toResponse();
   }
 
-  const rateLimit = trackMathRateLimit(session.user.id);
+  const sessionToken = extractSessionToken(request);
+
+  const rateLimit = trackMathRateLimit({
+    userId: session.user.id,
+    userType: session.user.type,
+    sessionId: sessionToken,
+  });
 
   if (!rateLimit.allowed) {
-    return new ChatSDKError('rate_limit:math').toResponse();
+    const errorResponse = new ChatSDKError('rate_limit:math').toResponse();
+
+    if (rateLimit.retryAfter > 0) {
+      errorResponse.headers.set(
+        'Retry-After',
+        Math.ceil(rateLimit.retryAfter / 1000).toString(),
+      );
+    }
+
+    return errorResponse;
   }
 
   const resolved = resolveMathAgentConfig(session.user.id, payload.overrides);
   const publicConfig = toPublicConfig(resolved);
+
+  const mathResult = await runMathAgent({
+    prompt: payload.prompt,
+    config: resolved,
+    userId: session.user.id,
+    sessionId: sessionToken,
+  });
 
   return Response.json(
     {
       ok: true,
       result: {
         prompt: payload.prompt,
-        answer: evaluatePrompt(payload.prompt),
+        answer: mathResult.answer,
+        reasoning: mathResult.reasoning,
+        steps: mathResult.steps,
+        confidence: mathResult.confidence,
+        source: mathResult.source,
       },
       config: publicConfig,
       rateLimit: {
         remaining: rateLimit.remaining,
+        retryAfter: rateLimit.retryAfter,
+        scope: rateLimit.scope ?? null,
+        user: rateLimit.user,
+        session: rateLimit.session,
         windowMs: 60_000,
       },
     },
