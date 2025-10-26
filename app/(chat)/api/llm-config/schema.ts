@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-function toOptionalString(value: string | null | undefined) {
+function sanitizeOptionalString(value: string | null | undefined) {
   if (value === undefined || value === null) {
     return value ?? null;
   }
@@ -11,8 +11,8 @@ function toOptionalString(value: string | null | undefined) {
 
 function isValidUrl(value: string) {
   try {
-    new URL(value);
-    return true;
+    const parsed = new URL(value);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
   } catch (error) {
     return false;
   }
@@ -20,7 +20,7 @@ function isValidUrl(value: string) {
 
 const optionalUrlSchema = z
   .union([z.string(), z.null()])
-  .transform((value) => toOptionalString(value ?? undefined))
+  .transform((value) => sanitizeOptionalString(value ?? undefined))
   .refine((value) => value === null || isValidUrl(value), {
     message: 'baseUrl must be a valid URL',
   })
@@ -28,12 +28,12 @@ const optionalUrlSchema = z
 
 const optionalModelSchema = z
   .union([z.string(), z.null()])
-  .transform((value) => toOptionalString(value ?? undefined))
+  .transform((value) => sanitizeOptionalString(value ?? undefined))
   .optional();
 
 const optionalApiKeySchema = z
   .union([z.string(), z.null()])
-  .transform((value) => toOptionalString(value ?? undefined))
+  .transform((value) => sanitizeOptionalString(value ?? undefined))
   .optional();
 
 const optionalTemperatureSchema = z
@@ -46,16 +46,42 @@ const optionalTemperatureSchema = z
   )
   .optional();
 
+const optionalMaxTokensSchema = z
+  .union([z.number(), z.null()])
+  .refine(
+    (value) =>
+      value === null ||
+      (Number.isInteger(value) && value > 0 && value <= 256_000),
+    {
+      message: 'maxTokens must be a positive integer less than or equal to 256000',
+    },
+  )
+  .optional();
+
+const optionalSeedSchema = z
+  .union([z.number(), z.null()])
+  .refine(
+    (value) =>
+      value === null ||
+      (Number.isInteger(value) && value >= 0 && value <= Number.MAX_SAFE_INTEGER),
+    {
+      message: 'seed must be a non-negative integer',
+    },
+  )
+  .optional();
+
 export const mathModeSchema = z.enum(['default', 'analytical']);
 
-export const updateMathConfigSchema = z
+export const llmConfigUpdateSchema = z
   .object({
     baseUrl: optionalUrlSchema,
-    model: optionalModelSchema,
-    mode: mathModeSchema.optional(),
-    temperature: optionalTemperatureSchema,
     apiKey: optionalApiKeySchema,
+    model: optionalModelSchema,
+    temperature: optionalTemperatureSchema,
+    maxTokens: optionalMaxTokensSchema,
+    seed: optionalSeedSchema,
+    mode: mathModeSchema.optional(),
   })
   .strict();
 
-export type UpdateMathConfigSchema = z.infer<typeof updateMathConfigSchema>;
+export type LlmConfigUpdateSchema = z.infer<typeof llmConfigUpdateSchema>;
