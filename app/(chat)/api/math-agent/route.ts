@@ -1,4 +1,6 @@
 import { auth } from '@/app/(auth)/auth';
+import { resolveCasAdapter } from '@/lib/ai/math/cas';
+import type { CasEvaluateResult } from '@/lib/ai/math/cas';
 import { ChatSDKError } from '@/lib/errors';
 import { trackMathRateLimit } from '@/lib/math/rate-limit';
 import { resolveMathAgentConfig } from '@/lib/math/service';
@@ -17,19 +19,34 @@ function toPublicConfig(resolved: ReturnType<typeof resolveMathAgentConfig>) {
   };
 }
 
-function evaluatePrompt(prompt: string) {
-  if (!/^[0-9+\-*/().\s]+$/.test(prompt)) {
+function extractNumeric(result: CasEvaluateResult | null | undefined) {
+  if (!result) {
     return null;
   }
 
-  try {
-    // eslint-disable-next-line no-new-func
-    const evaluate = Function(`return (${prompt})`);
-    const result = evaluate();
-    return typeof result === 'number' && Number.isFinite(result) ? result : null;
-  } catch (error) {
-    return null;
+  if (typeof result.numeric === 'number' && Number.isFinite(result.numeric)) {
+    return result.numeric;
   }
+
+  if (typeof result.raw === 'number' && Number.isFinite(result.raw)) {
+    return result.raw;
+  }
+
+  if (typeof result.raw === 'string') {
+    const parsed = Number.parseFloat(result.raw);
+    if (Number.isFinite(parsed)) {
+      return parsed;
+    }
+  }
+
+  if (typeof result.formatted === 'string') {
+    const parsed = Number.parseFloat(result.formatted);
+    if (Number.isFinite(parsed)) {
+      return parsed;
+    }
+  }
+
+  return null;
 }
 
 export async function POST(request: Request) {
@@ -62,12 +79,47 @@ export async function POST(request: Request) {
   const resolved = resolveMathAgentConfig(session.user.id, payload.overrides);
   const publicConfig = toPublicConfig(resolved);
 
+  const casResolution = await resolveCasAdapter();
+  let usedAdapter = casResolution.adapter;
+  let evaluation: CasEvaluateResult | null = null;
+  let casDegraded = casResolution.degraded;
+  let fallbackUsed = false;
+
+  try {
+    evaluation = await casResolution.adapter.evaluate(payload.prompt);
+  } catch (_error) {
+    casDegraded = true;
+
+    if (casResolution.fallback) {
+      try {
+        evaluation = await casResolution.fallback.evaluate(payload.prompt);
+        usedAdapter = casResolution.fallback;
+        fallbackUsed = true;
+      } catch {
+        evaluation = null;
+      }
+    }
+  }
+
+  const answer = extractNumeric(evaluation);
+
+  const casInfo = {
+    adapter: usedAdapter.id,
+    degraded: casDegraded || fallbackUsed,
+    fallback: casResolution.fallback?.id ?? null,
+    source: casResolution.source,
+    health: casResolution.health ?? null,
+    fallbackUsed,
+    failure: casResolution.failure ? casResolution.failure.message : null,
+  };
+
   return Response.json(
     {
       ok: true,
       result: {
         prompt: payload.prompt,
-        answer: evaluatePrompt(payload.prompt),
+        answer,
+        cas: casInfo,
       },
       config: publicConfig,
       rateLimit: {
