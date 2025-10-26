@@ -1,4 +1,5 @@
 import { auth } from '@/app/(auth)/auth';
+import { createMathTraceLogger } from '@/lib/ai/math/tracing';
 import { ChatSDKError } from '@/lib/errors';
 import { trackMathRateLimit } from '@/lib/math/rate-limit';
 import { resolveMathAgentConfig } from '@/lib/math/service';
@@ -62,19 +63,86 @@ export async function POST(request: Request) {
   const resolved = resolveMathAgentConfig(session.user.id, payload.overrides);
   const publicConfig = toPublicConfig(resolved);
 
-  return Response.json(
-    {
-      ok: true,
-      result: {
-        prompt: payload.prompt,
-        answer: evaluatePrompt(payload.prompt),
+  let traceLogger: Awaited<ReturnType<typeof createMathTraceLogger>> | null = null;
+
+  try {
+    traceLogger = await createMathTraceLogger({
+      userId: session.user.id,
+      prompt: payload.prompt,
+      resolvedConfig: resolved,
+    });
+
+    await traceLogger.recordPrompt(payload.prompt);
+
+    const evaluationStartedAt = Date.now();
+    const answer = evaluatePrompt(payload.prompt);
+    const evaluationDuration = Date.now() - evaluationStartedAt;
+    const evaluatorToolId = 'builtin:math-expression-evaluator';
+
+    await traceLogger.recordToolInvocation(
+      evaluatorToolId,
+      {
+        expression: payload.prompt,
+        result: answer,
       },
-      config: publicConfig,
-      rateLimit: {
-        remaining: rateLimit.remaining,
-        windowMs: 60_000,
+      { durationMs: evaluationDuration },
+    );
+
+    await traceLogger.recordVerification(
+      {
+        expression: payload.prompt,
+        success: answer !== null,
+        result: answer,
+        strategy: 'deterministic-evaluation',
       },
-    },
-    { status: 200 },
-  );
+      { toolId: evaluatorToolId },
+    );
+
+    await traceLogger.recordModelResponse({
+      answer,
+      explanation:
+        answer !== null
+          ? `${payload.prompt} = ${answer}`
+          : 'Expression could not be evaluated safely.',
+    });
+
+    await traceLogger.completeSuccess({ result: answer });
+
+    return Response.json(
+      {
+        ok: true,
+        result: {
+          prompt: payload.prompt,
+          answer,
+        },
+        traceId: traceLogger.id,
+        config: publicConfig,
+        rateLimit: {
+          remaining: rateLimit.remaining,
+          windowMs: 60_000,
+        },
+      },
+      { status: 200 },
+    );
+  } catch (error) {
+    if (traceLogger) {
+      try {
+        await traceLogger.recordError(error);
+      } catch (loggingError) {
+        console.error('Failed to record math trace error event', loggingError);
+      }
+
+      try {
+        await traceLogger.completeError(error);
+      } catch (finalizeError) {
+        console.error('Failed to finalize math trace after error', finalizeError);
+      }
+    }
+
+    if (error instanceof ChatSDKError) {
+      return error.toResponse();
+    }
+
+    return new ChatSDKError('bad_request:math').toResponse();
+  }
 }

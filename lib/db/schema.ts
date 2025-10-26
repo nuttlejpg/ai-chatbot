@@ -9,6 +9,7 @@ import {
   primaryKey,
   foreignKey,
   boolean,
+  integer,
 } from 'drizzle-orm/pg-core';
 
 export const user = pgTable('User', {
@@ -168,3 +169,39 @@ export const stream = pgTable(
 );
 
 export type Stream = InferSelectModel<typeof stream>;
+
+export const mathAgentTrace = pgTable('math_agent_traces', {
+  id: uuid('id').primaryKey().notNull().defaultRandom(),
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => user.id),
+  prompt: text('prompt').notNull(),
+  mode: varchar('mode', { length: 32 }).notNull(),
+  status: varchar('status', { length: 16 })
+    .notNull()
+    .default('pending'),
+  durationMs: integer('duration_ms'),
+  seeds: json('seeds').$type<Record<string, unknown>>().notNull(),
+  toolIds: json('tool_ids').$type<string[]>().notNull(),
+  metadata: json('metadata').$type<Record<string, unknown>>().notNull(),
+  createdAt: timestamp('created_at').notNull(),
+  updatedAt: timestamp('updated_at').notNull(),
+  completedAt: timestamp('completed_at'),
+});
+
+export type MathAgentTrace = InferSelectModel<typeof mathAgentTrace>;
+
+export const mathAgentTraceEvent = pgTable('math_agent_trace_events', {
+  id: uuid('id').primaryKey().notNull().defaultRandom(),
+  traceId: uuid('trace_id')
+    .notNull()
+    .references(() => mathAgentTrace.id),
+  sequence: integer('sequence').notNull(),
+  type: varchar('type', { length: 32 }).notNull(),
+  payload: json('payload').$type<unknown>().notNull(),
+  toolId: varchar('tool_id', { length: 64 }),
+  durationMs: integer('duration_ms'),
+  createdAt: timestamp('created_at').notNull(),
+});
+
+export type MathAgentTraceEvent = InferSelectModel<typeof mathAgentTraceEvent>;

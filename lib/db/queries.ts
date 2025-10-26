@@ -27,6 +27,10 @@ import {
   type DBMessage,
   type Chat,
   stream,
+  mathAgentTrace,
+  mathAgentTraceEvent,
+  type MathAgentTrace,
+  type MathAgentTraceEvent,
 } from './schema';
 import type { ArtifactKind } from '@/components/artifact';
 import { generateUUID } from '../utils';
@@ -533,6 +537,194 @@ export async function getStreamIdsByChatId({ chatId }: { chatId: string }) {
     throw new ChatSDKError(
       'bad_request:database',
       'Failed to get stream ids by chat id',
+    );
+  }
+}
+
+export type MathAgentTraceSeeds = Record<string, unknown>;
+export type MathAgentTraceMetadata = Record<string, unknown>;
+
+type MathAgentTraceStatus = 'pending' | 'success' | 'error';
+
+type MathAgentTraceInsert = typeof mathAgentTrace.$inferInsert;
+
+type MathAgentTraceEventInsert = typeof mathAgentTraceEvent.$inferInsert;
+
+export async function createMathAgentTrace({
+  userId,
+  prompt,
+  mode,
+  seeds,
+  metadata,
+  traceId,
+}: {
+  userId: string;
+  prompt: string;
+  mode: string;
+  seeds: MathAgentTraceSeeds;
+  metadata: MathAgentTraceMetadata;
+  traceId?: string;
+}): Promise<MathAgentTrace> {
+  const now = new Date();
+
+  const values: MathAgentTraceInsert = {
+    userId,
+    prompt,
+    mode,
+    status: 'pending',
+    durationMs: null,
+    seeds,
+    toolIds: [],
+    metadata,
+    createdAt: now,
+    updatedAt: now,
+    completedAt: null,
+  };
+
+  if (traceId) {
+    values.id = traceId;
+  }
+
+  try {
+    const [trace] = await db
+      .insert(mathAgentTrace)
+      .values(values)
+      .returning();
+
+    return trace;
+  } catch (error) {
+    throw new ChatSDKError(
+      'bad_request:database',
+      'Failed to create math agent trace',
+    );
+  }
+}
+
+export async function appendMathAgentTraceEvent({
+  traceId,
+  sequence,
+  type,
+  payload,
+  durationMs,
+  toolId,
+  occurredAt,
+}: {
+  traceId: string;
+  sequence: number;
+  type: string;
+  payload: unknown;
+  durationMs?: number | null;
+  toolId?: string | null;
+  occurredAt: Date;
+}): Promise<MathAgentTraceEvent> {
+  const values: MathAgentTraceEventInsert = {
+    traceId,
+    sequence,
+    type,
+    payload,
+    durationMs: durationMs ?? null,
+    toolId: toolId ?? null,
+    createdAt: occurredAt,
+  };
+
+  try {
+    const [event] = await db
+      .insert(mathAgentTraceEvent)
+      .values(values)
+      .returning();
+
+    return event;
+  } catch (error) {
+    throw new ChatSDKError(
+      'bad_request:database',
+      'Failed to append math agent trace event',
+    );
+  }
+}
+
+export async function finalizeMathAgentTrace({
+  traceId,
+  status,
+  durationMs,
+  toolIds,
+  metadata,
+  completedAt,
+}: {
+  traceId: string;
+  status: Exclude<MathAgentTraceStatus, 'pending'>;
+  durationMs: number;
+  toolIds: string[];
+  metadata: MathAgentTraceMetadata;
+  completedAt: Date;
+}): Promise<MathAgentTrace> {
+  try {
+    const [trace] = await db
+      .update(mathAgentTrace)
+      .set({
+        status,
+        durationMs,
+        toolIds,
+        metadata,
+        completedAt,
+        updatedAt: new Date(),
+      })
+      .where(eq(mathAgentTrace.id, traceId))
+      .returning();
+
+    if (!trace) {
+      throw new ChatSDKError('not_found:math', 'Trace not found');
+    }
+
+    return trace;
+  } catch (error) {
+    if (error instanceof ChatSDKError) {
+      throw error;
+    }
+
+    throw new ChatSDKError(
+      'bad_request:database',
+      'Failed to finalize math agent trace',
+    );
+  }
+}
+
+export async function getMathAgentTraceWithEvents({
+  traceId,
+  userId,
+}: {
+  traceId: string;
+  userId: string;
+}): Promise<{ trace: MathAgentTrace; events: MathAgentTraceEvent[] }> {
+  try {
+    const [trace] = await db
+      .select()
+      .from(mathAgentTrace)
+      .where(eq(mathAgentTrace.id, traceId))
+      .limit(1);
+
+    if (!trace) {
+      throw new ChatSDKError('not_found:math', 'Trace not found');
+    }
+
+    if (trace.userId !== userId) {
+      throw new ChatSDKError('forbidden:math', 'Trace belongs to a different user');
+    }
+
+    const events = await db
+      .select()
+      .from(mathAgentTraceEvent)
+      .where(eq(mathAgentTraceEvent.traceId, traceId))
+      .orderBy(asc(mathAgentTraceEvent.sequence), asc(mathAgentTraceEvent.createdAt));
+
+    return { trace, events };
+  } catch (error) {
+    if (error instanceof ChatSDKError) {
+      throw error;
+    }
+
+    throw new ChatSDKError(
+      'bad_request:database',
+      'Failed to get math agent trace with events',
     );
   }
 }
