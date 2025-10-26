@@ -16,7 +16,8 @@
     "db:pull": "drizzle-kit pull",
     "db:check": "drizzle-kit check",
     "db:up": "drizzle-kit up",
-    "test": "export PLAYWRIGHT=True && pnpm exec playwright test"
+    "test:unit": "vitest run",
+    "test": "export PLAYWRIGHT=True MATH_SECRET_KEY=test-math-secret && pnpm test:unit && pnpm exec playwright test"
   },
   "dependencies": {
     "@ai-sdk/provider": "2.0.0-beta.1",
@@ -108,7 +109,8 @@
     "postcss": "^8",
     "tailwindcss": "^3.4.1",
     "tsx": "^4.19.1",
-    "typescript": "^5.6.3"
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.4"
   },
   "packageManager": "pnpm@9.12.3"
 }
