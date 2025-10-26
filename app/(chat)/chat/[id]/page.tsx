@@ -3,9 +3,11 @@ import { notFound, redirect } from 'next/navigation';
 
 import { auth } from '@/app/(auth)/auth';
 import { Chat } from '@/components/chat';
-import { getChatById, getMessagesByChatId } from '@/lib/db/queries';
 import { DataStreamHandler } from '@/components/data-stream-handler';
 import { DEFAULT_CHAT_MODEL } from '@/lib/ai/models';
+import { getChatById, getMessagesByChatId } from '@/lib/db/queries';
+import { isMathUIEnabled } from '@/lib/math/flags';
+import { getMathConfigState } from '@/lib/math/service';
 import { convertToUIMessages } from '@/lib/utils';
 
 export default async function Page(props: { params: Promise<{ id: string }> }) {
@@ -22,6 +24,11 @@ export default async function Page(props: { params: Promise<{ id: string }> }) {
   if (!session) {
     redirect('/api/auth/guest');
   }
+
+  const mathUiEnabled = isMathUIEnabled();
+  const initialMathConfig = mathUiEnabled && session.user
+    ? getMathConfigState(session.user.id)
+    : null;
 
   if (chat.visibility === 'private') {
     if (!session.user) {
@@ -52,6 +59,8 @@ export default async function Page(props: { params: Promise<{ id: string }> }) {
           initialVisibilityType={chat.visibility}
           isReadonly={session?.user?.id !== chat.userId}
           session={session}
+          mathUiEnabled={mathUiEnabled}
+          initialMathConfigState={initialMathConfig}
           autoResume={true}
         />
         <DataStreamHandler />
@@ -68,6 +77,8 @@ export default async function Page(props: { params: Promise<{ id: string }> }) {
         initialVisibilityType={chat.visibility}
         isReadonly={session?.user?.id !== chat.userId}
         session={session}
+        mathUiEnabled={mathUiEnabled}
+        initialMathConfigState={initialMathConfig}
         autoResume={true}
       />
       <DataStreamHandler />
