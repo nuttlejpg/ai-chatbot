@@ -27,12 +27,16 @@ import {
   type DBMessage,
   type Chat,
   stream,
+  userLlmConfigs,
+  type UserLlmConfig,
 } from './schema';
 import type { ArtifactKind } from '@/components/artifact';
 import { generateUUID } from '../utils';
 import { generateHashedPassword } from './utils';
 import type { VisibilityType } from '@/components/visibility-selector';
 import { ChatSDKError } from '../errors';
+
+export type { UserLlmConfig };
 
 // Optionally, if not using email/pass login, you can
 // use the Drizzle adapter for Auth.js / NextAuth
@@ -496,6 +500,140 @@ export async function getMessageCountByUserId({
     throw new ChatSDKError(
       'bad_request:database',
       'Failed to get message count by user id',
+    );
+  }
+}
+
+export type UpsertUserLlmConfigInput = {
+  userId: string;
+  provider?: string;
+  baseUrl?: string | null;
+  apiKeyEncrypted?: Buffer | null;
+  model?: string | null;
+  temperature?: number | null;
+  maxTokens?: number | null;
+  seed?: number | null;
+};
+
+export async function getUserLlmConfig({
+  userId,
+}: {
+  userId: string;
+}): Promise<UserLlmConfig | undefined> {
+  try {
+    const [config] = await db
+      .select()
+      .from(userLlmConfigs)
+      .where(eq(userLlmConfigs.userId, userId))
+      .limit(1);
+
+    return config;
+  } catch (error) {
+    throw new ChatSDKError(
+      'bad_request:database',
+      'Failed to get user LLM config',
+    );
+  }
+}
+
+export async function upsertUserLlmConfig({
+  userId,
+  provider,
+  baseUrl,
+  apiKeyEncrypted,
+  model,
+  temperature,
+  maxTokens,
+  seed,
+}: UpsertUserLlmConfigInput): Promise<UserLlmConfig> {
+  const now = new Date();
+
+  const insertValues = {
+    userId,
+    provider: provider ?? 'openai',
+    baseUrl: baseUrl ?? null,
+    apiKeyEncrypted: apiKeyEncrypted ?? null,
+    model: model ?? null,
+    temperature: temperature ?? null,
+    maxTokens: maxTokens ?? null,
+    seed: seed ?? null,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  const updateValues: Partial<typeof insertValues> = {
+    updatedAt: now,
+  };
+
+  if (provider !== undefined) {
+    updateValues.provider = provider;
+  }
+
+  if (baseUrl !== undefined) {
+    updateValues.baseUrl = baseUrl;
+  }
+
+  if (apiKeyEncrypted !== undefined) {
+    updateValues.apiKeyEncrypted = apiKeyEncrypted;
+  }
+
+  if (model !== undefined) {
+    updateValues.model = model;
+  }
+
+  if (temperature !== undefined) {
+    updateValues.temperature = temperature;
+  }
+
+  if (maxTokens !== undefined) {
+    updateValues.maxTokens = maxTokens;
+  }
+
+  if (seed !== undefined) {
+    updateValues.seed = seed;
+  }
+
+  try {
+    const [config] = await db
+      .insert(userLlmConfigs)
+      .values(insertValues)
+      .onConflictDoUpdate({
+        target: userLlmConfigs.userId,
+        set: updateValues,
+      })
+      .returning();
+
+    return config;
+  } catch (error) {
+    throw new ChatSDKError(
+      'bad_request:database',
+      'Failed to upsert user LLM config',
+    );
+  }
+}
+
+export async function touchUserLlmConfig({
+  userId,
+  at = new Date(),
+}: {
+  userId: string;
+  at?: Date;
+}): Promise<UserLlmConfig | undefined> {
+  try {
+    const [config] = await db
+      .update(userLlmConfigs)
+      .set({
+        lastUsedAt: at,
+        updatedAt: at,
+      })
+      .where(eq(userLlmConfigs.userId, userId))
+      .returning();
+
+    return config;
+  } catch (error) {
+    throw new ChatSDKError(
+      'bad_request:database',
+      'Failed to update user LLM config usage timestamp',
     );
   }
 }
