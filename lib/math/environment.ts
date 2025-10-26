@@ -1,8 +1,8 @@
 import { maskSecret } from './encryption';
 import type { MathConfigInput, MathConfigPreview, MathMode } from './types';
 
-export const DEFAULT_BASE_URL = 'https://math-agent.local/api';
-export const DEFAULT_MODEL = 'math-basic';
+export const DEFAULT_BASE_URL = 'https://api.openai.com/v1';
+export const DEFAULT_MODEL = 'gpt-4o-mini';
 export const DEFAULT_TEMPERATURE = 0.2;
 export const DEFAULT_MODE: MathMode = 'default';
 

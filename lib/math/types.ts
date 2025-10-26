@@ -67,8 +67,18 @@ export interface MathConfigResponse {
   resolved: ResolvedMathConfigPublic;
 }
 
+export type MathRateLimitScope = 'user' | 'session';
+
+export interface MathRateLimitCounters {
+  remaining: number;
+  limit: number;
+}
+
 export interface MathRateLimitState {
   allowed: boolean;
   remaining: number;
   retryAfter: number;
+  scope?: MathRateLimitScope;
+  user: MathRateLimitCounters;
+  session: MathRateLimitCounters | null;
 }

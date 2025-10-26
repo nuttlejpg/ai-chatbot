@@ -61,6 +61,10 @@ pnpm dev
 
 Your app template should now be running on [localhost:3000](http://localhost:3000).
 
+### Math provider configuration
+
+The math agent ships with an OpenAI-backed provider. You can supply a dedicated key via `MATH_AGENT_OPENAI_API_KEY` and override the base URL with `MATH_AGENT_OPENAI_BASE_URL` (defaults to `https://api.openai.com/v1`). These variables are only read on the server—client bundles never receive the secrets.
+
 ## Testing
 
 Run `pnpm test` to execute the unit (Vitest) and route/UI (Playwright) test suites together. To run only the math configuration unit tests, use `pnpm test:unit`.
