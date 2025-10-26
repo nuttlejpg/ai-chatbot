@@ -1,14 +1,19 @@
 import type { InferSelectModel } from 'drizzle-orm';
 import {
-  pgTable,
-  varchar,
-  timestamp,
-  json,
-  uuid,
-  text,
-  primaryKey,
-  foreignKey,
   boolean,
+  bytea,
+  doublePrecision,
+  foreignKey,
+  index,
+  integer,
+  json,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+  varchar,
 } from 'drizzle-orm/pg-core';
 
 export const user = pgTable('User', {
@@ -18,6 +23,32 @@ export const user = pgTable('User', {
 });
 
 export type User = InferSelectModel<typeof user>;
+
+export const userLlmConfigs = pgTable(
+  'user_llm_configs',
+  {
+    id: uuid('id').primaryKey().notNull().defaultRandom(),
+    userId: uuid('userId')
+      .notNull()
+      .references(() => user.id),
+    provider: text('provider').notNull().default('openai'),
+    baseUrl: text('baseUrl'),
+    apiKeyEncrypted: bytea('apiKeyEncrypted'),
+    model: text('model'),
+    temperature: doublePrecision('temperature'),
+    maxTokens: integer('maxTokens'),
+    seed: integer('seed'),
+    createdAt: timestamp('createdAt').notNull().defaultNow(),
+    updatedAt: timestamp('updatedAt').notNull().defaultNow(),
+    lastUsedAt: timestamp('lastUsedAt'),
+  },
+  (table) => ({
+    userIdIndex: index('user_llm_configs_userId_idx').on(table.userId),
+    userIdUnique: uniqueIndex('user_llm_configs_userId_unique').on(table.userId),
+  }),
+);
+
+export type UserLlmConfig = InferSelectModel<typeof userLlmConfigs>;
 
 export const chat = pgTable('Chat', {
   id: uuid('id').primaryKey().notNull().defaultRandom(),
