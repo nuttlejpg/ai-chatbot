@@ -4,6 +4,7 @@ import { trackMathRateLimit } from '@/lib/math/rate-limit';
 import { resolveMathAgentConfig } from '@/lib/math/service';
 import { ZodError } from 'zod';
 import { mathAgentRequestSchema, type MathAgentRequest } from './schema';
+import { runMathVerification } from '@/lib/ai/math/verification';
 
 function toPublicConfig(resolved: ReturnType<typeof resolveMathAgentConfig>) {
   return {
@@ -61,15 +62,44 @@ export async function POST(request: Request) {
 
   const resolved = resolveMathAgentConfig(session.user.id, payload.overrides);
   const publicConfig = toPublicConfig(resolved);
+  const evaluation = evaluatePrompt(payload.prompt);
+
+  let verification = null;
+
+  if (payload.steps && payload.steps.length > 0) {
+    verification = await runMathVerification({
+      steps: payload.steps,
+      mode: resolved.mode,
+      userId: session.user.id,
+      contextId: payload.contextId ?? null,
+      source: 'math-agent:auto',
+    });
+
+    if (verification.blocked) {
+      return Response.json(
+        {
+          ok: false,
+          code: 'verification_failed',
+          result: {
+            prompt: payload.prompt,
+            answer: evaluation,
+          },
+          verification,
+        },
+        { status: 422 },
+      );
+    }
+  }
 
   return Response.json(
     {
       ok: true,
       result: {
         prompt: payload.prompt,
-        answer: evaluatePrompt(payload.prompt),
+        answer: evaluation,
       },
       config: publicConfig,
+      verification,
       rateLimit: {
         remaining: rateLimit.remaining,
         windowMs: 60_000,

@@ -86,6 +86,6 @@ test.describe.serial('/api/llm-config', () => {
     const validBody = await validResponse.json();
     expect(validBody.resolved.baseUrl).toBe('https://preview.math/api');
     expect(validBody.resolved.temperature).toBe(0.4);
-    expect(validBody.resolved.mode).toBe('default');
+    expect(validBody.resolved.mode).toBe('exploratory');
   });
 });
