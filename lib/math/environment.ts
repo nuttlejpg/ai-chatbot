@@ -76,3 +76,15 @@ export function getEnvironmentConfig() {
 
   return { config, preview };
 }
+
+const truthyFlagValues = new Set(['1', 'true', 'on', 'yes']);
+
+export function isMathSessionsEnabled(): boolean {
+  const flag = process.env.MATH_SESSIONS_ENABLED;
+
+  if (!flag) {
+    return true;
+  }
+
+  return truthyFlagValues.has(flag.toLowerCase());
+}

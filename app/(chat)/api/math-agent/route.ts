@@ -1,5 +1,6 @@
 import { auth } from '@/app/(auth)/auth';
 import { ChatSDKError } from '@/lib/errors';
+import { evaluateMathExpression } from '@/lib/math/evaluate';
 import { trackMathRateLimit } from '@/lib/math/rate-limit';
 import { resolveMathAgentConfig } from '@/lib/math/service';
 import { ZodError } from 'zod';
@@ -15,21 +16,6 @@ function toPublicConfig(resolved: ReturnType<typeof resolveMathAgentConfig>) {
     keySource: resolved.keySource,
     sources: resolved.sources,
   };
-}
-
-function evaluatePrompt(prompt: string) {
-  if (!/^[0-9+\-*/().\s]+$/.test(prompt)) {
-    return null;
-  }
-
-  try {
-    // eslint-disable-next-line no-new-func
-    const evaluate = Function(`return (${prompt})`);
-    const result = evaluate();
-    return typeof result === 'number' && Number.isFinite(result) ? result : null;
-  } catch (error) {
-    return null;
-  }
 }
 
 export async function POST(request: Request) {
@@ -67,7 +53,7 @@ export async function POST(request: Request) {
       ok: true,
       result: {
         prompt: payload.prompt,
-        answer: evaluatePrompt(payload.prompt),
+        answer: evaluateMathExpression(payload.prompt),
       },
       config: publicConfig,
       rateLimit: {
