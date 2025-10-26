@@ -15,6 +15,8 @@ import {
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 
+import type { MathCheckpointPayload } from '@/src/lib/math/engine/types';
+
 import {
   user,
   chat,
@@ -27,6 +29,12 @@ import {
   type DBMessage,
   type Chat,
   stream,
+  mathSession,
+  mathStep,
+  mathGraphCheckpoint,
+  type MathSession,
+  type MathStep,
+  type MathGraphCheckpoint,
 } from './schema';
 import type { ArtifactKind } from '@/components/artifact';
 import { generateUUID } from '../utils';
@@ -533,6 +541,271 @@ export async function getStreamIdsByChatId({ chatId }: { chatId: string }) {
     throw new ChatSDKError(
       'bad_request:database',
       'Failed to get stream ids by chat id',
+    );
+  }
+}
+
+export type MathSessionStatus =
+  | 'running'
+  | 'completed'
+  | 'failed'
+  | 'interrupted';
+
+export async function getMathSessionCountByUserId({
+  userId,
+  windowMinutes,
+}: {
+  userId: string;
+  windowMinutes: number;
+}): Promise<number> {
+  try {
+    const since = new Date(Date.now() - windowMinutes * 60 * 1000);
+
+    const [record] = await db
+      .select({ count: count(mathSession.id) })
+      .from(mathSession)
+      .where(and(eq(mathSession.userId, userId), gte(mathSession.createdAt, since)));
+
+    return Number(record?.count ?? 0);
+  } catch (error) {
+    throw new ChatSDKError(
+      'bad_request:database',
+      'Failed to get math session count by user id',
+    );
+  }
+}
+
+export async function createMathSessionRecord({
+  id = generateUUID(),
+  userId,
+  engine,
+  mode,
+  problem,
+  deterministic,
+  seed,
+  maxSteps,
+}: {
+  id?: string;
+  userId: string;
+  engine: string;
+  mode: string;
+  problem: string;
+  deterministic: boolean;
+  seed?: number | null;
+  maxSteps: number;
+}): Promise<MathSession> {
+  const now = new Date();
+
+  try {
+    const [sessionRecord] = await db
+      .insert(mathSession)
+      .values({
+        id,
+        userId,
+        engine,
+        mode,
+        problem,
+        status: 'running',
+        deterministic,
+        seed: seed ?? null,
+        maxSteps,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning();
+
+    return sessionRecord;
+  } catch (error) {
+    throw new ChatSDKError(
+      'bad_request:database',
+      'Failed to create math session',
+    );
+  }
+}
+
+export async function getMathSessionById({
+  id,
+}: {
+  id: string;
+}): Promise<MathSession | undefined> {
+  try {
+    const [sessionRecord] = await db
+      .select()
+      .from(mathSession)
+      .where(eq(mathSession.id, id))
+      .limit(1);
+
+    return sessionRecord;
+  } catch (error) {
+    throw new ChatSDKError(
+      'bad_request:database',
+      'Failed to get math session by id',
+    );
+  }
+}
+
+export async function updateMathSessionStatus({
+  id,
+  status,
+}: {
+  id: string;
+  status: MathSessionStatus;
+}) {
+  try {
+    await db
+      .update(mathSession)
+      .set({ status, updatedAt: new Date() })
+      .where(eq(mathSession.id, id));
+  } catch (error) {
+    throw new ChatSDKError(
+      'bad_request:database',
+      'Failed to update math session status',
+    );
+  }
+}
+
+export async function saveMathStep({
+  sessionId,
+  index,
+  input,
+  rule,
+  result,
+  confidence,
+  justification,
+  tool,
+  verificationStatus,
+  latex,
+  metadata,
+}: {
+  sessionId: string;
+  index: number;
+  input: string;
+  rule: string;
+  result: string;
+  confidence: number;
+  justification: string;
+  tool?: string | null;
+  verificationStatus: string;
+  latex?: string | null;
+  metadata?: Record<string, unknown> | null;
+}): Promise<MathStep> {
+  const now = new Date();
+
+  try {
+    const [record] = await db
+      .insert(mathStep)
+      .values({
+        sessionId,
+        index,
+        input,
+        rule,
+        result,
+        confidence,
+        justification,
+        tool: tool ?? null,
+        verificationStatus,
+        latex: latex ?? null,
+        metadata: metadata ?? null,
+        createdAt: now,
+      })
+      .onConflictDoUpdate({
+        target: mathStep.uniqueStep,
+        set: {
+          input,
+          rule,
+          result,
+          confidence,
+          justification,
+          tool: tool ?? null,
+          verificationStatus,
+          latex: latex ?? null,
+          metadata: metadata ?? null,
+          createdAt: now,
+        },
+      })
+      .returning();
+
+    return record;
+  } catch (error) {
+    throw new ChatSDKError(
+      'bad_request:database',
+      'Failed to save math step',
+    );
+  }
+}
+
+export async function getMathStepsBySessionId({
+  sessionId,
+}: {
+  sessionId: string;
+}): Promise<MathStep[]> {
+  try {
+    return await db
+      .select()
+      .from(mathStep)
+      .where(eq(mathStep.sessionId, sessionId))
+      .orderBy(asc(mathStep.index));
+  } catch (error) {
+    throw new ChatSDKError(
+      'bad_request:database',
+      'Failed to get math steps by session id',
+    );
+  }
+}
+
+export async function upsertMathGraphCheckpoint({
+  sessionId,
+  checkpoint,
+}: {
+  sessionId: string;
+  checkpoint: MathCheckpointPayload;
+}) {
+  try {
+    const now = new Date();
+    await db
+      .insert(mathGraphCheckpoint)
+      .values({
+        sessionId,
+        stepIndex: checkpoint.stepIndex,
+        state: checkpoint.state,
+        extras: checkpoint.extras ?? null,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: mathGraphCheckpoint.uniqueSession,
+        set: {
+          stepIndex: checkpoint.stepIndex,
+          state: checkpoint.state,
+          extras: checkpoint.extras ?? null,
+          updatedAt: now,
+        },
+      });
+  } catch (error) {
+    throw new ChatSDKError(
+      'bad_request:database',
+      'Failed to upsert math graph checkpoint',
+    );
+  }
+}
+
+export async function getMathGraphCheckpointBySessionId({
+  sessionId,
+}: {
+  sessionId: string;
+}): Promise<MathGraphCheckpoint | undefined> {
+  try {
+    const [record] = await db
+      .select()
+      .from(mathGraphCheckpoint)
+      .where(eq(mathGraphCheckpoint.sessionId, sessionId))
+      .limit(1);
+
+    return record;
+  } catch (error) {
+    throw new ChatSDKError(
+      'bad_request:database',
+      'Failed to get math graph checkpoint by session id',
     );
   }
 }
