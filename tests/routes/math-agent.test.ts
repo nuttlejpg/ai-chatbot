@@ -31,6 +31,8 @@ test.describe.serial('/api/math-agent', () => {
     expect(body.config.temperature).toBe(0);
     expect(body.config.hasKey).toBe(true);
     expect(body.config.keySource).toBe('user');
+    expect(body.result.cas.adapter).toBe('mathjs');
+    expect(body.result.cas.degraded).toBe(false);
   });
 
   test('enforces per-minute rate limits for math agent requests', async ({

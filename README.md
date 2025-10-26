@@ -61,6 +61,31 @@ pnpm dev
 
 Your app template should now be running on [localhost:3000](http://localhost:3000).
 
+## Math CAS adapters
+
+The math agent now ships with a pluggable computer algebra system (CAS) layer. It uses the local [Math.js](https://mathjs.org) adapter for symbolic and numeric operations by default, and will automatically fall back to it whenever a remote CAS is unavailable.
+
+### Optional SymPy proxy
+
+Set the `MATH_CAS_URL` environment variable to point at a SymPy-compatible proxy service if you want to delegate algebra and calculus requests to an external runtime. The proxy is expected to expose the following endpoints:
+
+- `GET /health` &rarr; returns JSON such as `{ "ok": true }` indicating readiness. The health check must respond within four seconds.
+- `POST /cas` &rarr; accepts JSON payloads of the form `{ "operation": "evaluate", "payload": { ... } }` and responds with `{ "ok": true, "result": ... }`. Supported operations are `evaluate`, `simplify`, `derivative`, `integrate`, `solve`, `matrixMultiply`, `determinant`, and `randomSample`.
+
+Example evaluate request body:
+
+```json
+{
+  "operation": "evaluate",
+  "payload": {
+    "expression": "sin(x) + cos(x)",
+    "scope": { "x": 1.0472 }
+  }
+}
+```
+
+If the proxy is unreachable, unhealthy, or returns an error, the application automatically falls back to the bundled Math.js adapter while marking the CAS layer as degraded in API responses. No additional configuration is required to continue serving results locally.
+
 ## Testing
 
 Run `pnpm test` to execute the unit (Vitest) and route/UI (Playwright) test suites together. To run only the math configuration unit tests, use `pnpm test:unit`.
