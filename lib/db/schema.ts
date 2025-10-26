@@ -1,14 +1,19 @@
-import type { InferSelectModel } from 'drizzle-orm';
+import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import {
-  pgTable,
-  varchar,
-  timestamp,
-  json,
-  uuid,
-  text,
-  primaryKey,
-  foreignKey,
   boolean,
+  foreignKey,
+  index,
+  integer,
+  json,
+  jsonb,
+  numeric,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uuid,
+  varchar,
 } from 'drizzle-orm/pg-core';
 
 export const user = pgTable('User', {
@@ -168,3 +173,194 @@ export const stream = pgTable(
 );
 
 export type Stream = InferSelectModel<typeof stream>;
+
+export const mathAgentSessionModeEnum = pgEnum('math_agent_session_mode', [
+  'autonomous',
+  'interactive',
+  'evaluation',
+  'custom',
+]);
+
+export const mathAgentStepVerificationStatusEnum = pgEnum(
+  'math_agent_step_verification_status',
+  ['pending', 'verified', 'rejected', 'skipped'],
+);
+
+export const mathAgentTraceEventTypeEnum = pgEnum(
+  'math_agent_trace_event_type',
+  ['prompt', 'response', 'tool_call', 'tool_result', 'verification'],
+);
+
+export const mathAgentDiagnosticStatusEnum = pgEnum(
+  'math_agent_diagnostic_status',
+  ['pending', 'running', 'success', 'warning', 'error'],
+);
+
+export const mathAgentSessions = pgTable('math_agent_sessions', {
+  id: uuid('id').primaryKey().notNull().defaultRandom(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  mode: mathAgentSessionModeEnum('mode').notNull(),
+  goal: text('goal'),
+  label: varchar('label', { length: 128 }),
+  config: jsonb('config'),
+  constraints: jsonb('constraints'),
+  featureFlags: jsonb('feature_flags'),
+  customSeed: jsonb('custom_seed'),
+  modelMetadata: jsonb('model_metadata'),
+});
+
+export type MathAgentSession = InferSelectModel<typeof mathAgentSessions>;
+export type NewMathAgentSession = InferInsertModel<typeof mathAgentSessions>;
+
+export const mathAgentSteps = pgTable(
+  'math_agent_steps',
+  {
+    id: uuid('id').primaryKey().notNull().defaultRandom(),
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => mathAgentSessions.id, { onDelete: 'cascade' }),
+    stepIndex: integer('step_index').notNull(),
+    inputPayload: jsonb('input_payload').notNull(),
+    outputPayload: jsonb('output_payload'),
+    ruleUsed: text('rule_used'),
+    justification: text('justification'),
+    renderedLatex: text('rendered_latex'),
+    confidence: numeric('confidence', { precision: 6, scale: 3 }),
+    heuristicMarker: varchar('heuristic_marker', { length: 64 }),
+    verificationStatus: mathAgentStepVerificationStatusEnum(
+      'verification_status',
+    )
+      .default('pending')
+      .notNull(),
+    verificationDetails: jsonb('verification_details'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => ({
+    sessionIndexIdx: index('math_agent_steps_session_index_idx').on(
+      table.sessionId,
+      table.stepIndex,
+    ),
+  }),
+);
+
+export type MathAgentStep = InferSelectModel<typeof mathAgentSteps>;
+export type NewMathAgentStep = InferInsertModel<typeof mathAgentSteps>;
+
+export const mathAgentTraces = pgTable('math_agent_traces', {
+  id: uuid('id').primaryKey().notNull().defaultRandom(),
+  sessionId: uuid('session_id')
+    .notNull()
+    .references(() => mathAgentSessions.id, { onDelete: 'cascade' }),
+  label: varchar('label', { length: 128 }),
+  kind: varchar('kind', { length: 64 }),
+  metadata: jsonb('metadata'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  startedAt: timestamp('started_at'),
+  completedAt: timestamp('completed_at'),
+});
+
+export type MathAgentTrace = InferSelectModel<typeof mathAgentTraces>;
+export type NewMathAgentTrace = InferInsertModel<typeof mathAgentTraces>;
+
+export const mathAgentTraceEvents = pgTable(
+  'math_agent_trace_events',
+  {
+    id: uuid('id').primaryKey().notNull().defaultRandom(),
+    traceId: uuid('trace_id')
+      .notNull()
+      .references(() => mathAgentTraces.id, { onDelete: 'cascade' }),
+    stepId: uuid('step_id').references(() => mathAgentSteps.id, {
+      onDelete: 'set null',
+    }),
+    eventType: mathAgentTraceEventTypeEnum('event_type').notNull(),
+    role: varchar('role', { length: 32 }),
+    payload: jsonb('payload').notNull(),
+    metadata: jsonb('metadata'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => ({
+    traceCreatedAtIdx: index(
+      'math_agent_trace_events_trace_created_at_idx',
+    ).on(table.traceId, table.createdAt),
+  }),
+);
+
+export type MathAgentTraceEvent = InferSelectModel<typeof mathAgentTraceEvents>;
+export type NewMathAgentTraceEvent = InferInsertModel<
+  typeof mathAgentTraceEvents
+>;
+
+export const mathAgentMemory = pgTable(
+  'math_agent_memory',
+  {
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => mathAgentSessions.id, { onDelete: 'cascade' }),
+    key: varchar('key', { length: 128 }).notNull(),
+    value: jsonb('value').notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.sessionId, table.key] }),
+  }),
+);
+
+export type MathAgentMemory = InferSelectModel<typeof mathAgentMemory>;
+export type NewMathAgentMemory = InferInsertModel<typeof mathAgentMemory>;
+
+export const mathAgentDiagnostics = pgTable('math_agent_diagnostics', {
+  id: uuid('id').primaryKey().notNull().defaultRandom(),
+  sessionId: uuid('session_id').references(() => mathAgentSessions.id, {
+    onDelete: 'cascade',
+  }),
+  status: mathAgentDiagnosticStatusEnum('status').default('pending').notNull(),
+  summary: text('summary'),
+  details: jsonb('details'),
+  scheduledFor: timestamp('scheduled_for'),
+  startedAt: timestamp('started_at'),
+  completedAt: timestamp('completed_at'),
+  metadata: jsonb('metadata'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export type MathAgentDiagnostic = InferSelectModel<typeof mathAgentDiagnostics>;
+export type NewMathAgentDiagnostic = InferInsertModel<
+  typeof mathAgentDiagnostics
+>;
+
+export const mathAgentMetrics = pgTable(
+  'math_agent_metrics',
+  {
+    id: uuid('id').primaryKey().notNull().defaultRandom(),
+    diagnosticId: uuid('diagnostic_id')
+      .notNull()
+      .references(() => mathAgentDiagnostics.id, { onDelete: 'cascade' }),
+    name: varchar('name', { length: 128 }).notNull(),
+    value: numeric('value', { precision: 18, scale: 6 }),
+    unit: varchar('unit', { length: 32 }),
+    metadata: jsonb('metadata'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => ({
+    diagnosticNameIdx: index('math_agent_metrics_diagnostic_name_idx').on(
+      table.diagnosticId,
+      table.name,
+    ),
+  }),
+);
+
+export type MathAgentMetric = InferSelectModel<typeof mathAgentMetrics>;
+export type NewMathAgentMetric = InferInsertModel<typeof mathAgentMetrics>;
+
+export type MathAgentSessionMode =
+  (typeof mathAgentSessionModeEnum.enumValues)[number];
+export type MathAgentStepVerificationStatus =
+  (typeof mathAgentStepVerificationStatusEnum.enumValues)[number];
+export type MathAgentTraceEventType =
+  (typeof mathAgentTraceEventTypeEnum.enumValues)[number];
+export type MathAgentDiagnosticStatus =
+  (typeof mathAgentDiagnosticStatusEnum.enumValues)[number];
