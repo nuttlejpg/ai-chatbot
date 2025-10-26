@@ -27,6 +27,12 @@ import {
   type DBMessage,
   type Chat,
   stream,
+  mathVerificationRun,
+  mathVerificationStep,
+  type MathVerificationRun,
+  type MathVerificationStep,
+  type NewMathVerificationRun,
+  type NewMathVerificationStep,
 } from './schema';
 import type { ArtifactKind } from '@/components/artifact';
 import { generateUUID } from '../utils';
@@ -533,6 +539,89 @@ export async function getStreamIdsByChatId({ chatId }: { chatId: string }) {
     throw new ChatSDKError(
       'bad_request:database',
       'Failed to get stream ids by chat id',
+    );
+  }
+}
+
+export async function saveMathVerificationResults({
+  run,
+  steps,
+}: {
+  run: NewMathVerificationRun;
+  steps: Array<NewMathVerificationStep>;
+}) {
+  try {
+    const timestamp = new Date();
+
+    const [insertedRun] = await db
+      .insert(mathVerificationRun)
+      .values({
+        ...run,
+        createdAt: run.createdAt ?? timestamp,
+        updatedAt: run.updatedAt ?? timestamp,
+      })
+      .returning();
+
+    if (!insertedRun) {
+      throw new Error('Failed to insert math verification run');
+    }
+
+    if (steps.length > 0) {
+      const stepTimestamp = new Date();
+      await db.insert(mathVerificationStep).values(
+        steps.map((step) => ({
+          ...step,
+          runId: insertedRun.id,
+          createdAt: step.createdAt ?? stepTimestamp,
+          updatedAt: step.updatedAt ?? stepTimestamp,
+        })),
+      );
+    }
+
+    return insertedRun;
+  } catch (error) {
+    throw new ChatSDKError(
+      'bad_request:database',
+      'Failed to save math verification results',
+    );
+  }
+}
+
+export async function getMathVerificationRunById({
+  id,
+}: {
+  id: string;
+}): Promise<MathVerificationRun | null> {
+  try {
+    const [run] = await db
+      .select()
+      .from(mathVerificationRun)
+      .where(eq(mathVerificationRun.id, id))
+      .limit(1);
+
+    return run ?? null;
+  } catch (error) {
+    throw new ChatSDKError(
+      'bad_request:database',
+      'Failed to get math verification run by id',
+    );
+  }
+}
+
+export async function getMathVerificationStepsByRunId({
+  runId,
+}: {
+  runId: string;
+}): Promise<Array<MathVerificationStep>> {
+  try {
+    return await db
+      .select()
+      .from(mathVerificationStep)
+      .where(eq(mathVerificationStep.runId, runId));
+  } catch (error) {
+    throw new ChatSDKError(
+      'bad_request:database',
+      'Failed to get math verification steps by run id',
     );
   }
 }

@@ -1,4 +1,4 @@
-import type { InferSelectModel } from 'drizzle-orm';
+import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import {
   pgTable,
   varchar,
@@ -9,6 +9,7 @@ import {
   primaryKey,
   foreignKey,
   boolean,
+  index,
 } from 'drizzle-orm/pg-core';
 
 export const user = pgTable('User', {
@@ -168,3 +169,47 @@ export const stream = pgTable(
 );
 
 export type Stream = InferSelectModel<typeof stream>;
+
+export const mathVerificationRun = pgTable('MathVerificationRun', {
+  id: uuid('id').primaryKey().notNull().defaultRandom(),
+  userId: uuid('userId').references(() => user.id, { onDelete: 'set null' }),
+  mode: varchar('mode', { length: 32 }).notNull(),
+  status: varchar('status', { length: 32 }).notNull(),
+  blocked: boolean('blocked').notNull().default(false),
+  contextId: text('contextId'),
+  source: text('source'),
+  summary: text('summary'),
+  diagnostics: json('diagnostics'),
+  metadata: json('metadata'),
+  stepsDefinition: json('stepsDefinition').notNull(),
+  createdAt: timestamp('createdAt').notNull(),
+  updatedAt: timestamp('updatedAt').notNull(),
+});
+
+export type MathVerificationRun = InferSelectModel<typeof mathVerificationRun>;
+export type NewMathVerificationRun = InferInsertModel<typeof mathVerificationRun>;
+
+export const mathVerificationStep = pgTable(
+  'MathVerificationStep',
+  {
+    id: uuid('id').primaryKey().notNull().defaultRandom(),
+    runId: uuid('runId')
+      .notNull()
+      .references(() => mathVerificationRun.id, { onDelete: 'cascade' }),
+    stepId: varchar('stepId', { length: 128 }).notNull(),
+    type: varchar('type', { length: 32 }).notNull(),
+    status: varchar('status', { length: 32 }).notNull(),
+    escalation: varchar('escalation', { length: 32 }).notNull(),
+    adapter: varchar('adapter', { length: 64 }),
+    diagnostics: json('diagnostics').notNull(),
+    suggestions: json('suggestions').notNull(),
+    createdAt: timestamp('createdAt').notNull(),
+    updatedAt: timestamp('updatedAt').notNull(),
+  },
+  (table) => ({
+    runIdx: index('MathVerificationStep_runId_idx').on(table.runId),
+  }),
+);
+
+export type MathVerificationStep = InferSelectModel<typeof mathVerificationStep>;
+export type NewMathVerificationStep = InferInsertModel<typeof mathVerificationStep>;

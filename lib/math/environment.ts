@@ -4,7 +4,7 @@ import type { MathConfigInput, MathConfigPreview, MathMode } from './types';
 export const DEFAULT_BASE_URL = 'https://math-agent.local/api';
 export const DEFAULT_MODEL = 'math-basic';
 export const DEFAULT_TEMPERATURE = 0.2;
-export const DEFAULT_MODE: MathMode = 'default';
+export const DEFAULT_MODE: MathMode = 'exploratory';
 
 function sanitize(value: string | null | undefined) {
   if (!value) return null;
@@ -19,12 +19,14 @@ function parseMode(value: string | null | undefined): MathMode | null {
     return null;
   }
 
-  if (sanitized.toLowerCase() === 'analytical') {
+  const normalised = sanitized.toLowerCase();
+
+  if (normalised === 'analytical') {
     return 'analytical';
   }
 
-  if (sanitized.toLowerCase() === 'default') {
-    return 'default';
+  if (normalised === 'exploratory' || normalised === 'default') {
+    return 'exploratory';
   }
 
   return null;

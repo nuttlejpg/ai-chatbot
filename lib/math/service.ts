@@ -23,14 +23,18 @@ function sanitizeStringInput(value: string | null | undefined) {
   return trimmed.length === 0 ? null : trimmed;
 }
 
-function sanitizeMode(value: MathMode | string | null | undefined) {
+function sanitizeMode(
+  value: MathMode | string | null | undefined,
+): MathMode | null | undefined {
   if (value === undefined) return undefined;
   if (value === null) return null;
 
-  const normalised = typeof value === 'string' ? value.trim().toLowerCase() : value;
+  const normalised =
+    typeof value === 'string' ? value.trim().toLowerCase() : value;
 
-  if (normalised === 'default') return 'default';
   if (normalised === 'analytical') return 'analytical';
+  if (normalised === 'exploratory' || normalised === 'default')
+    return 'exploratory';
 
   return null;
 }

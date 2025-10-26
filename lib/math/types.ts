@@ -1,4 +1,6 @@
-export type MathMode = 'default' | 'analytical';
+export type MathMode = 'analytical' | 'exploratory';
+
+export type MathModeSetting = MathMode | 'default';
 
 export type ValueSource = 'default' | 'env' | 'user' | 'request';
 
@@ -7,7 +9,7 @@ export type TemperatureSource = ValueSource | 'derived';
 export interface MathConfigInput {
   baseUrl?: string | null;
   model?: string | null;
-  mode?: MathMode | null;
+  mode?: MathModeSetting | null;
   temperature?: number | null;
   apiKey?: string | null;
 }

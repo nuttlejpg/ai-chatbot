@@ -7,6 +7,7 @@ import {
 import type {
   MathConfigInput,
   MathMode,
+  MathModeSetting,
   ResolvedMathConfig,
   TemperatureSource,
   ValueSource,
@@ -49,6 +50,10 @@ function resolveValue<T>(
   }
 
   return { value, source };
+}
+
+function normalizeMode(mode: MathModeSetting): MathMode {
+  return mode === 'default' ? 'exploratory' : mode;
 }
 
 function extractTemperature(
@@ -97,18 +102,20 @@ export function resolveMathConfig({
     overrides.model ?? null,
   );
 
-  const modeResolution = resolveValue<MathMode>(
+  const modeResolution = resolveValue<MathModeSetting>(
     DEFAULT_MODE,
     env.mode ?? null,
     user.mode ?? null,
     overrides.mode ?? null,
   );
 
+  const resolvedMode = normalizeMode(modeResolution.value);
+
   const temperatureResolution = extractTemperature(
     env,
     user,
     overrides,
-    modeResolution.value,
+    resolvedMode,
   );
 
   const keyResolution = resolveValue<string | null>(
@@ -129,7 +136,7 @@ export function resolveMathConfig({
   return {
     baseUrl: baseUrlResolution.value,
     model: modelResolution.value,
-    mode: modeResolution.value,
+    mode: resolvedMode,
     temperature: temperatureResolution.value,
     apiKey,
     keySource,
