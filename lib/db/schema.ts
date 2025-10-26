@@ -9,6 +9,9 @@ import {
   primaryKey,
   foreignKey,
   boolean,
+  integer,
+  doublePrecision,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
 export const user = pgTable('User', {
@@ -168,3 +171,72 @@ export const stream = pgTable(
 );
 
 export type Stream = InferSelectModel<typeof stream>;
+
+export const mathSession = pgTable('math_sessions', {
+  id: uuid('id').primaryKey().notNull().defaultRandom(),
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => user.id),
+  engine: varchar('engine', { length: 32 }).notNull(),
+  mode: varchar('mode', { length: 32 }).notNull(),
+  problem: text('problem').notNull(),
+  status: varchar('status', { length: 32 }).notNull(),
+  deterministic: boolean('deterministic').notNull().default(false),
+  seed: integer('seed'),
+  maxSteps: integer('max_steps').notNull().default(15),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+  updatedAt: timestamp('updated_at').notNull().defaultNow(),
+});
+
+export type MathSession = InferSelectModel<typeof mathSession>;
+
+export const mathStep = pgTable(
+  'math_steps',
+  {
+    id: uuid('id').primaryKey().notNull().defaultRandom(),
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => mathSession.id),
+    index: integer('index').notNull(),
+    input: text('input').notNull(),
+    rule: varchar('rule', { length: 64 }).notNull(),
+    result: text('result').notNull(),
+    confidence: doublePrecision('confidence').notNull(),
+    justification: text('justification').notNull(),
+    tool: varchar('tool', { length: 128 }),
+    verificationStatus: varchar('verification_status', { length: 32 }).notNull(),
+    latex: text('latex'),
+    metadata: json('metadata'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+  },
+  (table) => ({
+    uniqueStep: uniqueIndex('math_steps_session_index_unique').on(
+      table.sessionId,
+      table.index,
+    ),
+  }),
+);
+
+export type MathStep = InferSelectModel<typeof mathStep>;
+
+export const mathGraphCheckpoint = pgTable(
+  'math_graph_checkpoints',
+  {
+    id: uuid('id').primaryKey().notNull().defaultRandom(),
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => mathSession.id),
+    stepIndex: integer('step_index').notNull(),
+    state: json('state').notNull(),
+    extras: json('extras'),
+    createdAt: timestamp('created_at').notNull().defaultNow(),
+    updatedAt: timestamp('updated_at').notNull().defaultNow(),
+  },
+  (table) => ({
+    uniqueSession: uniqueIndex('math_graph_checkpoint_session_unique').on(
+      table.sessionId,
+    ),
+  }),
+);
+
+export type MathGraphCheckpoint = InferSelectModel<typeof mathGraphCheckpoint>;
