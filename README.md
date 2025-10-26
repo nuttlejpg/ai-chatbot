@@ -60,3 +60,7 @@ pnpm dev
 ```
 
 Your app template should now be running on [localhost:3000](http://localhost:3000).
+
+## Testing
+
+Run `pnpm test` to execute the unit (Vitest) and route/UI (Playwright) test suites together. To run only the math configuration unit tests, use `pnpm test:unit`.

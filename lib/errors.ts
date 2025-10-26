@@ -15,7 +15,9 @@ export type Surface =
   | 'history'
   | 'vote'
   | 'document'
-  | 'suggestions';
+  | 'suggestions'
+  | 'config'
+  | 'math';
 
 export type ErrorCode = `${ErrorType}:${Surface}`;
 
@@ -31,6 +33,8 @@ export const visibilityBySurface: Record<Surface, ErrorVisibility> = {
   vote: 'response',
   document: 'response',
   suggestions: 'response',
+  config: 'response',
+  math: 'response',
 };
 
 export class ChatSDKError extends Error {
@@ -81,14 +85,24 @@ export function getMessageByErrorCode(errorCode: ErrorCode): string {
   switch (errorCode) {
     case 'bad_request:api':
       return "The request couldn't be processed. Please check your input and try again.";
+    case 'bad_request:config':
+      return 'The provided configuration values are invalid. Please check them and try again.';
+    case 'bad_request:math':
+      return "The math request couldn't be processed. Please check your input and try again.";
 
     case 'unauthorized:auth':
       return 'You need to sign in before continuing.';
+    case 'unauthorized:config':
+      return 'You need to sign in to manage math configuration settings.';
+    case 'unauthorized:math':
+      return 'You need to sign in before using the math agent.';
     case 'forbidden:auth':
       return 'Your account does not have access to this feature.';
 
     case 'rate_limit:chat':
       return 'You have exceeded your maximum number of messages for the day. Please try again later.';
+    case 'rate_limit:math':
+      return 'You have exceeded the maximum number of math queries allowed per minute. Please try again shortly.';
     case 'not_found:chat':
       return 'The requested chat was not found. Please check the chat ID and try again.';
     case 'forbidden:chat':
