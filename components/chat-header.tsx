@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useWindowSize } from 'usehooks-ts';
+import { Calculator } from 'lucide-react';
 
 import { ModelSelector } from '@/components/model-selector';
 import { SidebarToggle } from '@/components/sidebar-toggle';
@@ -20,12 +21,18 @@ function PureChatHeader({
   selectedVisibilityType,
   isReadonly,
   session,
+  mathUiEnabled,
+  isMathWorkspaceOpen,
+  onMathWorkspaceOpenChange,
 }: {
   chatId: string;
   selectedModelId: string;
   selectedVisibilityType: VisibilityType;
   isReadonly: boolean;
   session: Session;
+  mathUiEnabled: boolean;
+  isMathWorkspaceOpen: boolean;
+  onMathWorkspaceOpenChange?: (open: boolean) => void;
 }) {
   const router = useRouter();
   const { open } = useSidebar();
@@ -71,8 +78,37 @@ function PureChatHeader({
         />
       )}
 
+      {mathUiEnabled && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant={isMathWorkspaceOpen ? 'default' : 'outline'}
+              size="sm"
+              className="order-1 md:order-4 px-2 md:px-3 md:h-[34px]"
+              aria-pressed={isMathWorkspaceOpen}
+              onClick={() =>
+                onMathWorkspaceOpenChange?.(!isMathWorkspaceOpen)
+              }
+              disabled={!onMathWorkspaceOpenChange}
+            >
+              <Calculator className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden md:inline">Math workspace</span>
+              <span className="md:hidden sr-only">
+                {isMathWorkspaceOpen
+                  ? 'Hide math workspace'
+                  : 'Show math workspace'}
+              </span>
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>
+            {isMathWorkspaceOpen ? 'Hide math workspace' : 'Show math workspace'}
+          </TooltipContent>
+        </Tooltip>
+      )}
+
       <Button
-        className="bg-zinc-900 dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-zinc-200 text-zinc-50 dark:text-zinc-900 hidden md:flex py-1.5 px-2 h-fit md:h-[34px] order-4 md:ml-auto"
+        className="bg-zinc-900 dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-zinc-200 text-zinc-50 dark:text-zinc-900 hidden md:flex py-1.5 px-2 h-fit md:h-[34px] order-5 md:ml-auto"
         asChild
       >
         <Link
@@ -88,5 +124,11 @@ function PureChatHeader({
 }
 
 export const ChatHeader = memo(PureChatHeader, (prevProps, nextProps) => {
-  return prevProps.selectedModelId === nextProps.selectedModelId;
+  return (
+    prevProps.selectedModelId === nextProps.selectedModelId &&
+    prevProps.selectedVisibilityType === nextProps.selectedVisibilityType &&
+    prevProps.isReadonly === nextProps.isReadonly &&
+    prevProps.mathUiEnabled === nextProps.mathUiEnabled &&
+    prevProps.isMathWorkspaceOpen === nextProps.isMathWorkspaceOpen
+  );
 });

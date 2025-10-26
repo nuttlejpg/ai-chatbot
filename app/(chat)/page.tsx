@@ -1,11 +1,13 @@
 import { cookies } from 'next/headers';
 
 import { Chat } from '@/components/chat';
-import { DEFAULT_CHAT_MODEL } from '@/lib/ai/models';
-import { generateUUID } from '@/lib/utils';
 import { DataStreamHandler } from '@/components/data-stream-handler';
-import { auth } from '../(auth)/auth';
+import { DEFAULT_CHAT_MODEL } from '@/lib/ai/models';
+import { isMathUIEnabled } from '@/lib/math/flags';
+import { getMathConfigState } from '@/lib/math/service';
+import { generateUUID } from '@/lib/utils';
 import { redirect } from 'next/navigation';
+import { auth } from '../(auth)/auth';
 
 export default async function Page() {
   const session = await auth();
@@ -13,6 +15,11 @@ export default async function Page() {
   if (!session) {
     redirect('/api/auth/guest');
   }
+
+  const mathUiEnabled = isMathUIEnabled();
+  const initialMathConfig = mathUiEnabled && session.user
+    ? getMathConfigState(session.user.id)
+    : null;
 
   const id = generateUUID();
 
@@ -30,6 +37,8 @@ export default async function Page() {
           initialVisibilityType="private"
           isReadonly={false}
           session={session}
+          mathUiEnabled={mathUiEnabled}
+          initialMathConfigState={initialMathConfig}
           autoResume={false}
         />
         <DataStreamHandler />
@@ -47,6 +56,8 @@ export default async function Page() {
         initialVisibilityType="private"
         isReadonly={false}
         session={session}
+        mathUiEnabled={mathUiEnabled}
+        initialMathConfigState={initialMathConfig}
         autoResume={false}
       />
       <DataStreamHandler />
