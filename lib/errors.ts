@@ -16,7 +16,7 @@ export type Surface =
   | 'vote'
   | 'document'
   | 'suggestions'
-  | 'config'
+  | 'llm-config'
   | 'math';
 
 export type ErrorCode = `${ErrorType}:${Surface}`;
@@ -33,7 +33,7 @@ export const visibilityBySurface: Record<Surface, ErrorVisibility> = {
   vote: 'response',
   document: 'response',
   suggestions: 'response',
-  config: 'response',
+  'llm-config': 'response',
   math: 'response',
 };
 
@@ -85,19 +85,23 @@ export function getMessageByErrorCode(errorCode: ErrorCode): string {
   switch (errorCode) {
     case 'bad_request:api':
       return "The request couldn't be processed. Please check your input and try again.";
-    case 'bad_request:config':
-      return 'The provided configuration values are invalid. Please check them and try again.';
+    case 'bad_request:llm-config':
+      return 'The LLM configuration request was invalid or the connectivity test failed. Please review your settings and try again.';
     case 'bad_request:math':
       return "The math request couldn't be processed. Please check your input and try again.";
 
     case 'unauthorized:auth':
       return 'You need to sign in before continuing.';
-    case 'unauthorized:config':
-      return 'You need to sign in to manage math configuration settings.';
+    case 'unauthorized:llm-config':
+      return 'You need to sign in to manage LLM configuration overrides.';
     case 'unauthorized:math':
       return 'You need to sign in before using the math agent.';
     case 'forbidden:auth':
       return 'Your account does not have access to this feature.';
+    case 'forbidden:llm-config':
+      return 'Guest accounts cannot manage LLM configuration overrides.';
+    case 'forbidden:math':
+      return 'Guest accounts cannot use the math agent.';
 
     case 'rate_limit:chat':
       return 'You have exceeded your maximum number of messages for the day. Please try again later.';
